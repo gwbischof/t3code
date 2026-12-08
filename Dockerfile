@@ -27,7 +27,8 @@ RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
   && npm cache clean --force \
   && claude --version
 
-# Defaults only (locked: false), so a thread can still be switched to another mode.
+# Supervised is a default only (locked: false). The limits turn off T3 Connect and the
+# features that open the public server wider: the localhost preview tunnel and webhook tasks.
 # T3 refuses to start on an unknown key, so the build checks the policy first.
 COPY <<'EOF' /etc/t3code/policy.json
 {
@@ -39,7 +40,10 @@ COPY <<'EOF' /etc/t3code/policy.json
   "limits": {
     "connect": false,
     "telemetry": false,
-    "updates": { "mode": "off" }
+    "updates": { "mode": "off" },
+    "previewTunnel": false,
+    "webhookTasks": false,
+    "browserCookieImport": false
   }
 }
 EOF
@@ -59,4 +63,7 @@ USER 1001
 RUN t3 --version && claude --version
 WORKDIR /home/t3/workspace
 EXPOSE 3773
-CMD ["t3", "serve", "--host", "0.0.0.0", "--port", "3773", "--base-dir", "/home/t3/.t3"]
+# t3 serve prints a 5-minute admin pairing token (plain and in a QR code) on every start,
+# and the cluster ships pod logs to Loki, so those lines are dropped. exec keeps t3 as PID 1.
+# Alternation, not a [...] class: in a C locale a class would match single UTF-8 bytes.
+CMD ["bash", "-c", "exec t3 serve --host 0.0.0.0 --port 3773 --base-dir /home/t3/.t3 > >(exec grep --line-buffered -vE '^(Token|Pairing URL|App link): |pairingUrl: |#token=|█|▀|▄') 2>&1"]
