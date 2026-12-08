@@ -5,7 +5,7 @@
 FROM node:24-bookworm-slim
 
 # korroni-sync.yml rewrites this line when it merges a new upstream stable release.
-ARG T3_VERSION=0.1.14
+ARG T3_VERSION=0.1.15
 ARG CLAUDE_CODE_VERSION=latest
 
 # git for T3's source control; procps and lsof for its port discovery and terminals.
