@@ -20,6 +20,7 @@ COPY install.sh /tmp/install.sh
 RUN T3CODE_HOME=/opt/t3 T3CODE_INSTALL_BIN_DIR=/usr/local/bin T3CODE_VERSION=${T3_VERSION} \
     sh /tmp/install.sh \
   && rm /tmp/install.sh \
+  && chmod -R a+rX /opt/t3 \
   && t3 --version
 
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
@@ -54,6 +55,8 @@ ENV HOME=/home/t3 \
     DO_NOT_TRACK=1
 
 USER 1001
+# The checks above ran as root; this catches files the runtime user can't execute.
+RUN t3 --version && claude --version
 WORKDIR /home/t3/workspace
 EXPOSE 3773
 CMD ["t3", "serve", "--host", "0.0.0.0", "--port", "3773", "--base-dir", "/home/t3/.t3"]
