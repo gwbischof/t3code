@@ -1,0 +1,61 @@
+name: Korroni sync
+
+# Merges upstream's latest stable release into main and builds that version.
+# Nightlies (several a day) are skipped: every deploy restarts the pod and its running threads.
+on:
+  # Daily at 04:17 New York (EST), so the restart lands overnight. Releases come every 2-7 days.
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: korroni-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Pushes with a deploy key: GITHUB_TOKEN can't push upstream's workflow changes,
+      # and its pushes wouldn't start korroni-image.yml.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.FORK_DEPLOY_KEY }}
+
+      # Upstream's own workflows (CI, relay deploy, releases) arrive with each merge
+      # and must not run here; only korroni-* stay enabled.
+      - name: Disable upstream workflows
+        run: |
+          gh workflow list --all --json path,state \
+            --jq '.[] | select(.state == "active") | .path | select(test("/korroni-") | not)' |
+          while read -r path; do gh workflow disable "${path##*/}"; done
+
+      - name: Merge the latest stable release
+        run: |
+          tag=$(gh release view --repo pingdotgg/t3code --json tagName --jq .tagName)
+          version=${tag#v}
+          if [ "$(sed -n 's/^ARG T3_VERSION=//p' Dockerfile)" = "$version" ]; then
+            echo "Already on $tag"
+            exit 0
+          fi
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git "refs/tags/$tag:refs/tags/$tag"
+          # main may already contain the tag (it started from upstream's main, past v0.1.14).
+          git merge-base --is-ancestor "$tag" HEAD || git merge --no-edit -m "Merge upstream $tag" "$tag"
+          sed -i "s/^ARG T3_VERSION=.*/ARG T3_VERSION=$version/" Dockerfile
+          git commit -am "Build T3 Code $version"
+          git push origin HEAD:main
+
+      # The push already started any new ones once; this stops them for good.
+      - name: Disable workflows the merge added
+        run: |
+          gh workflow list --all --json path,state \
+            --jq '.[] | select(.state == "active") | .path | select(test("/korroni-") | not)' |
+          while read -r path; do gh workflow disable "${path##*/}"; done
