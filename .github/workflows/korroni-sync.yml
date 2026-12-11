@@ -38,20 +38,34 @@ jobs:
 
       - name: Merge the latest stable release
         run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
           tag=$(gh release view --repo pingdotgg/t3code --json tagName --jq .tagName)
           version=${tag#v}
           if [ "$(sed -n 's/^ARG T3_VERSION=//p' Dockerfile)" = "$version" ]; then
             echo "Already on $tag"
             exit 0
           fi
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
           git fetch --no-tags https://github.com/pingdotgg/t3code.git "refs/tags/$tag:refs/tags/$tag"
           # main may already contain the tag (it started from upstream's main, past v0.1.14).
           git merge-base --is-ancestor "$tag" HEAD || git merge --no-edit -m "Merge upstream $tag" "$tag"
           sed -i "s/^ARG T3_VERSION=.*/ARG T3_VERSION=$version/" Dockerfile
           git commit -am "Build T3 Code $version"
-          git push origin HEAD:main
+      # Same run, so a T3 release and a Claude Code release cost one restart, not two.
+      - name: Bump Claude Code to its latest release
+        run: |
+          version=$(npm view @anthropic-ai/claude-code version)
+          if [ "$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' Dockerfile)" = "$version" ]; then
+            echo "Already on Claude Code $version"
+            exit 0
+          fi
+          sed -i "s/^ARG CLAUDE_CODE_VERSION=.*/ARG CLAUDE_CODE_VERSION=$version/" Dockerfile
+          git commit -am "Build Claude Code $version"
+      - name: Push
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            git push origin HEAD:main
+          fi
 
       # The push already started any new ones once; this stops them for good.
       - name: Disable workflows the merge added
