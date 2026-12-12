@@ -7,7 +7,7 @@ FROM node:24-bookworm-slim
 # korroni-sync.yml rewrites both lines: T3 on a new upstream stable release, Claude Code on a new npm
 # release. The image's /usr/local is read-only at runtime, so T3's in-app "Update" can't do this.
 ARG T3_VERSION=0.1.15
-ARG CLAUDE_CODE_VERSION=2.1.341
+ARG CLAUDE_CODE_VERSION=2.1.346
 
 # git for T3's source control; procps and lsof for its port discovery and terminals.
 RUN apt-get update \
